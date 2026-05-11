@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Backend data
+backend/data/personas.db
+backend/data/uploads/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Vite starter assets
+frontend/public/favicon.svg
+frontend/public/icons.svg
+frontend/src/assets/
+frontend/.gitignore
+frontend/README.md

@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+/* Markdown content within chat bubbles */
+.markdown-body p {
+  margin-bottom: 0.5rem;
+}
+.markdown-body p:last-child {
+  margin-bottom: 0;
+}
+.markdown-body ul,
+.markdown-body ol {
+  padding-left: 0;
+}
+.markdown-body pre {
+  margin: 0.5rem 0;
+}
+.markdown-body code {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.markdown-body pre code {
+  white-space: pre-wrap;
+}
+.markdown-body blockquote p:last-child {
+  margin-bottom: 0;
+}

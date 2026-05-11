@@ -1,0 +1,68 @@
+# AI 数字分身蒸馏与对话系统 (Web 版) - 架构与开发指南 v2.0
+
+## 1. 项目概述
+本项目旨在开发一个基于 Web 的高阶 AI 智能体管理系统。核心挑战在于：后端需要实现类似 `nuwa-skill` 的深度蒸馏逻辑，将用户上传的离线资料，通过“提取 -> 结构化草拟 -> 自我博弈反思”的多步 Agent 工作流，转化为极度严谨的数字分身 SOP（Skill.md），并在前端进行流式对话。
+
+## 2. 技术栈架构
+
+### 2.1 后端 (Backend)
+* **框架**: Python + FastAPI
+* **核心依赖**: `openai` (调用本地大模型 API), `PyMuPDF` (解析 PDF), `pydantic` (严格校验模型输出的数据结构)
+* **数据库**: SQLite + SQLModel
+* **蒸馏引擎**: 原生 Python 实现的三步 Agentic Workflow (不使用外部重型框架，保证执行稳定性)
+
+### 2.2 前端 (Frontend)
+* **框架**: React + TypeScript + Vite
+* **UI 组件库**: Tailwind CSS + Shadcn/ui
+* **通信**: native `fetch` 处理流式响应 (SSE)
+
+## 3. 数据库设计
+数据表 `personas`:
+* `id`: 字符串或 UUID (主键)
+* `name`: 字符串 (分身名称)
+* `description`: 字符串 (简介)
+* `skill_content`: 文本格式 (最终验证通过的 SKILL.md 源码)
+
+## 4. 女娲级蒸馏工作流设计 (核心重点)
+后端的 `/api/distill` 接口**严禁使用单次调用**，必须按照以下三个 Agent 节点串行执行：
+
+* **Node 1 (特征提取者)**: 遍历所有解析出的文档文本，提取“思考方式”、“性格特征”、“原则底线”等碎片化信息。
+* **Node 2 (女娲草稿生成器)**: 接收 Node 1 的特征提取结果，强制按照女娲的严格结构（# Profile, # Rules, # Workflow, # Initialization）输出第一版 `SKILL_Draft.md`。
+* **Node 3 (自我反思与修正官 - 灵魂所在)**: 将原始文档片段和 `SKILL_Draft.md` 一起发给大模型。要求大模型进行“苛刻的审查”：
+  - 检查逻辑是否冲突？
+  - 是否遗漏了原始资料中的关键工作流？
+  - 输出修改建议，并返回最终完美版的 `SKILL_Final.md`。将此结果存入数据库。
+
+## 5. 本地 API 配置标准
+* **Base URL**: `http://127.0.0.1:8000/v1` (请根据实际环境替换)
+* **API Key**: `sk-local-test`
+* 要求后端代码在调用大模型时，必须设置合理的 `temperature` (蒸馏阶段设为 0.1-0.3 保证逻辑严谨，对话阶段可设为 0.7 保证鲜活性)。
+
+---
+
+## 👨‍💻 给 Claude Code 的执行指令 (分段执行)
+
+**注意：为了系统稳定性，请你严格按以下步骤逐一开发并等待测试，不要越级！**
+
+### 步骤 1：基础设施与数据库
+1. 初始化 FastAPI 后端环境，生成 requirements.txt。
+2. 配置 SQLModel，创建 `personas` 表及增删改查路由。
+3. 停止并等待人类运行服务器确认。
+
+### 步骤 2：开发“女娲三步蒸馏流” (最复杂环节)
+1. 在后端新建 `agent_pipeline.py`。
+2. 编写处理文件读取的方法（支持 PDF 和 TXT）。
+3. 编写 `distill_pipeline(files, name)` 主函数，在函数内部实现文档中描述的 Node 1 (提取)、Node 2 (草拟)、Node 3 (反思修正) 的三次连续 OpenAI API 调用。
+4. 将 Node 3 的最终输出存入数据库。暴露 `/api/distill` 接口给前端。
+5. 停止并等待人类在终端测试蒸馏流程的打印日志。
+
+### 步骤 3：实现对话引擎
+1. 实现 `/api/chat` 接口，接收 persona_id 和聊天历史。
+2. 从数据库提取 `skill_content` 作为唯一的 System Prompt。
+3. 开启 Streaming 流式返回给前端。
+4. 停止并等待确认。
+
+### 步骤 4：前端交互构建
+1. 使用 Vite 初始化前端，安装 Shadcn/ui 和 Tailwind。
+2. 开发“新建分身” Modal：支持多文件拖拽，点击蒸馏时要有明确的“正在深度思考与反思...”等进度提示（因为后端要跑三轮大模型，会耗时较长）。
+3. 开发“对话界面”：支持 Markdown 渲染和打字机效果。
