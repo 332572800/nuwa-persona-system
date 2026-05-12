@@ -9,9 +9,9 @@ interface Props {
   chatState: ChatState;
   onSend: (input: string) => void;
   onClear: () => void;
+  onToggleReasoning: () => void;
 }
 
-// Custom component styles for markdown rendering
 const markdownComponents: Record<string, React.FC<any>> = {
   p: ({ children, ...props }: any) => <p className="mb-2 last:mb-0" {...props}>{children}</p>,
   strong: ({ children, ...props }: any) => <strong className="font-semibold text-gray-900" {...props}>{children}</strong>,
@@ -48,14 +48,18 @@ function MarkdownContent({ content }: { content: string }) {
   );
 }
 
-export default function ChatInterface({ persona, chatState, onSend, onClear }: Props) {
+export default function ChatInterface({ persona, chatState, onSend, onClear, onToggleReasoning }: Props) {
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const { messages, streamingContent, isStreaming } = chatState;
+  const {
+    messages, streamingContent, isStreaming,
+    isSearching, searchQuery, searchResults,
+    reasoningContent, isReasoning, reasoningOpen,
+  } = chatState;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, streamingContent]);
+  }, [messages, streamingContent, reasoningContent, isReasoning, isSearching]);
 
   const handleSend = () => {
     if (!input.trim() || isStreaming) return;
@@ -71,6 +75,8 @@ export default function ChatInterface({ persona, chatState, onSend, onClear }: P
   };
 
   const hasContent = messages.length > 0;
+  const showSearchCard = searchResults.length > 0;
+  const showReasoningBanner = reasoningContent && !isReasoning;
 
   return (
     <div className="flex-1 flex flex-col h-screen bg-white">
@@ -80,19 +86,21 @@ export default function ChatInterface({ persona, chatState, onSend, onClear }: P
           <h2 className="text-lg font-semibold text-gray-800">{persona.name}</h2>
           <p className="text-xs text-gray-500">
             {persona.description || 'AI 数字分身'}
-            {isStreaming && (
-              <span className="ml-2 text-purple-600 font-medium animate-pulse">思考中...</span>
+            {isStreaming && !isSearching && !streamingContent && (
+              <span className="ml-2 text-purple-600 font-medium animate-pulse">深度思考中...</span>
             )}
           </p>
         </div>
-        {hasContent && (
-          <button
-            onClick={onClear}
-            className="text-xs text-gray-400 hover:text-red-500 border border-gray-200 hover:border-red-300 px-3 py-1.5 rounded-lg transition-colors"
-          >
-            清除对话
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {hasContent && (
+            <button
+              onClick={onClear}
+              className="text-xs text-gray-400 hover:text-red-500 border border-gray-200 hover:border-red-300 px-3 py-1.5 rounded-lg transition-colors"
+            >
+              清除对话
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Messages */}
@@ -107,6 +115,57 @@ export default function ChatInterface({ persona, chatState, onSend, onClear }: P
           </div>
         )}
 
+        {/* Search results card */}
+        {showSearchCard && (
+          <div className="mx-auto max-w-[80%] bg-blue-50 border border-blue-200 rounded-2xl p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="text-blue-600 font-semibold text-sm">🔍 联网检索</span>
+              <span className="text-xs text-blue-400">"{searchQuery}"</span>
+              <span className="text-xs text-blue-400">· {searchResults.length} 条结果</span>
+            </div>
+            <div className="space-y-2">
+              {searchResults.map((r, i) => (
+                <a
+                  key={i}
+                  href={r.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block bg-white rounded-xl p-3 border border-blue-100 hover:border-blue-300 hover:shadow-sm transition-all"
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="text-xs text-blue-400 font-mono mt-0.5 shrink-0">[{i + 1}]</span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-gray-800 truncate">{r.title}</div>
+                      <div className="text-xs text-gray-500 mt-1 line-clamp-2">{r.body}</div>
+                      <div className="text-xs text-blue-500 mt-1 truncate">{new URL(r.href).hostname}</div>
+                    </div>
+                  </div>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Search in-progress indicator */}
+        {isSearching && (
+          <div className="flex justify-start">
+            <div className="bg-blue-50 border border-blue-200 rounded-2xl rounded-bl-md px-4 py-3 max-w-[80%]">
+              <div className="flex items-center gap-3">
+                <div className="flex gap-1">
+                  <span className="w-2 h-2 bg-blue-400 rounded-full animate-pulse" />
+                  <span className="w-2 h-2 bg-blue-400 rounded-full animate-pulse" style={{ animationDelay: '0.2s' }} />
+                  <span className="w-2 h-2 bg-blue-400 rounded-full animate-pulse" style={{ animationDelay: '0.4s' }} />
+                </div>
+                <span className="text-sm text-blue-600">
+                  正在联网检索："{searchQuery}"
+                  {searchResults.length > 0 && ` (已找到 ${searchResults.length} 条)`}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Messages */}
         {messages.map((msg, i) => (
           <div
             key={i}
@@ -128,7 +187,7 @@ export default function ChatInterface({ persona, chatState, onSend, onClear }: P
           </div>
         ))}
 
-        {/* Streaming message */}
+        {/* Streaming content */}
         {streamingContent && (
           <div className="flex justify-start">
             <div className="max-w-[80%] rounded-2xl rounded-bl-md px-4 py-3 text-sm bg-gray-100 text-gray-800 markdown-body">
@@ -138,8 +197,8 @@ export default function ChatInterface({ persona, chatState, onSend, onClear }: P
           </div>
         )}
 
-        {/* Thinking indicator (streaming but no content yet) */}
-        {isStreaming && !streamingContent && (
+        {/* Deep thinking indicator (streaming but no content yet, not searching) */}
+        {isStreaming && !streamingContent && !isSearching && (
           <div className="flex justify-start">
             <div className="bg-gray-100 rounded-2xl rounded-bl-md px-4 py-3">
               <div className="flex items-center gap-2">
@@ -151,6 +210,25 @@ export default function ChatInterface({ persona, chatState, onSend, onClear }: P
                 <span className="text-xs text-purple-500 font-medium">深度思考中...</span>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Reasoning toggle (after all messages, when reasoning exists and streaming done) */}
+        {showReasoningBanner && (
+          <div className="mx-auto max-w-[80%]">
+            <button
+              onClick={onToggleReasoning}
+              className="flex items-center gap-2 text-xs text-gray-500 hover:text-purple-600 transition-colors w-full group"
+            >
+              <span className={`transform transition-transform ${reasoningOpen ? 'rotate-90' : ''}`}>▸</span>
+              <span>思考过程</span>
+              <span className="text-gray-300 text-xs">({reasoningContent.length} 字符)</span>
+            </button>
+            {reasoningOpen && (
+              <div className="mt-2 bg-gray-50 border border-gray-200 rounded-xl p-4 text-xs text-gray-600 max-h-96 overflow-y-auto">
+                <div className="whitespace-pre-wrap font-mono">{reasoningContent}</div>
+              </div>
+            )}
           </div>
         )}
 
@@ -174,7 +252,7 @@ export default function ChatInterface({ persona, chatState, onSend, onClear }: P
             disabled={isStreaming || !input.trim()}
             className="bg-purple-600 text-white px-5 rounded-xl text-sm font-medium hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
-            {isStreaming ? '思考中' : '发送'}
+            {isStreaming ? '等待中' : '发送'}
           </button>
         </div>
       </div>

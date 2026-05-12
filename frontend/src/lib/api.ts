@@ -5,6 +5,32 @@ export interface Persona {
   name: string;
   description: string;
   skill_content: string | null;
+  distill_model: string | null;
+}
+
+export interface SystemSettings {
+  distill_base_url: string;
+  distill_api_key: string;
+  distill_model: string;
+  chat_base_url: string;
+  chat_api_key: string;
+  chat_model: string;
+}
+
+export async function getSettings(): Promise<SystemSettings> {
+  const res = await fetch(`${BASE}/settings`);
+  if (!res.ok) throw new Error('Failed to fetch settings');
+  return res.json();
+}
+
+export async function updateSettings(partial: Partial<SystemSettings>): Promise<SystemSettings> {
+  const res = await fetch(`${BASE}/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(partial),
+  });
+  if (!res.ok) throw new Error('Failed to update settings');
+  return res.json();
 }
 
 export async function listPersonas(): Promise<Persona[]> {
@@ -34,7 +60,22 @@ export interface ChatMessage {
   content: string;
 }
 
-export async function* chatStream(personaId: string, messages: ChatMessage[]): AsyncGenerator<string> {
+export interface SearchResult {
+  title: string;
+  body: string;
+  href: string;
+}
+
+export type StreamEvent =
+  | { type: 'content'; text: string }
+  | { type: 'search_start'; query: string; count: number }
+  | { type: 'search_result'; result: SearchResult }
+  | { type: 'search_end' }
+  | { type: 'reasoning_start' }
+  | { type: 'reasoning'; content: string }
+  | { type: 'reasoning_end' };
+
+export async function* chatStream(personaId: string, messages: ChatMessage[]): AsyncGenerator<StreamEvent> {
   const res = await fetch(`${BASE}/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -57,7 +98,29 @@ export async function* chatStream(personaId: string, messages: ChatMessage[]): A
         if (data === '[DONE]') return;
         try {
           const parsed = JSON.parse(data);
-          if (parsed.content) yield parsed.content;
+          switch (parsed.type) {
+            case 'content':
+              yield { type: 'content', text: parsed.text };
+              break;
+            case 'search_start':
+              yield { type: 'search_start', query: parsed.query, count: parsed.count };
+              break;
+            case 'search_result':
+              yield { type: 'search_result', result: { title: parsed.title, body: parsed.body, href: parsed.href } };
+              break;
+            case 'search_end':
+              yield { type: 'search_end' };
+              break;
+            case 'reasoning_start':
+              yield { type: 'reasoning_start' };
+              break;
+            case 'reasoning':
+              yield { type: 'reasoning', content: parsed.content };
+              break;
+            case 'reasoning_end':
+              yield { type: 'reasoning_end' };
+              break;
+          }
         } catch { /* skip malformed */ }
       }
     }

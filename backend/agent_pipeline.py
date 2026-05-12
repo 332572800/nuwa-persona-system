@@ -2,12 +2,6 @@ import os
 import fitz  # PyMuPDF
 from openai import OpenAI
 
-from settings import OPENAI_BASE_URL, OPENAI_API_KEY, LLM_MODEL
-
-
-def get_client():
-    return OpenAI(base_url=OPENAI_BASE_URL, api_key=OPENAI_API_KEY)
-
 
 def read_file(file_path: str) -> str:
     ext = os.path.splitext(file_path)[1].lower()
@@ -38,10 +32,10 @@ NODE1_SYSTEM = """你是一位心理学和认知科学专家，任务是分析�
 用中文输出，但保留原文中的关键英文术语。"""
 
 
-def node1_extract(text: str, name: str, client: OpenAI) -> str:
+def node1_extract(text: str, name: str, client: OpenAI, model: str) -> str:
     print(f"  [Node 1] Sending {len(text)} chars to LLM for feature extraction...")
     resp = client.chat.completions.create(
-        model=LLM_MODEL,
+        model=model,
         messages=[
             {"role": "system", "content": NODE1_SYSTEM},
             {"role": "user", "content": f"目标人物：{name}\n\n以下是原始文档内容：\n\n{text[:30000]}"},
@@ -101,10 +95,10 @@ NODE2_SYSTEM = """你是一位专业的 AI Skill 文档撰写专家。你的任�
 5. 如果特征报告中缺少某个维度的信息，诚实标注"据现有资料无法确定"，不要编造。"""
 
 
-def node2_draft(features: str, name: str, client: OpenAI) -> str:
+def node2_draft(features: str, name: str, client: OpenAI, model: str) -> str:
     print(f"  [Node 2] Generating SKILL.md draft from {len(features)} chars of features...")
     resp = client.chat.completions.create(
-        model=LLM_MODEL,
+        model=model,
         messages=[
             {"role": "system", "content": NODE2_SYSTEM},
             {"role": "user", "content": f"目标人物：{name}\n\n以下是特征提取报告：\n\n{features}"},
@@ -137,10 +131,10 @@ NODE3_SYSTEM = """你是一位极其严谨的审校专家。你的任务是审�
 注意：如果原始资料不足以支撑某个结论，请在文档中诚实标注，不要强行编造。"""
 
 
-def node3_reflect(draft: str, original_text: str, name: str, client: OpenAI) -> str:
+def node3_reflect(draft: str, original_text: str, name: str, client: OpenAI, model: str) -> str:
     print(f"  [Node 3] Self-reflection review of draft ({len(draft)} chars)...")
     resp = client.chat.completions.create(
-        model=LLM_MODEL,
+        model=model,
         messages=[
             {"role": "system", "content": NODE3_SYSTEM},
             {"role": "user", "content": f"目标人物：{name}\n\n原始资料片段（用于事实核查）：\n{original_text[:15000]}\n\n待审查的 SKILL.md 草稿：\n{draft}"},
@@ -166,18 +160,24 @@ def node3_reflect(draft: str, original_text: str, name: str, client: OpenAI) -> 
 
 # ── Main Pipeline ──────────────────────────────────────────────────
 
-def distill_pipeline(file_paths: list[str], name: str) -> str:
+def distill_pipeline(
+    file_paths: list[str],
+    name: str,
+    base_url: str = "http://127.0.0.1:8000/v1",
+    api_key: str = "EMPTY",
+    model: str = "gpt-3.5-turbo",
+) -> str:
     """
     Run the three-node distillation pipeline on uploaded files.
 
     Returns the final SKILL.md content (to be stored in persona.skill_content).
     """
-    client = get_client()
+    client = OpenAI(base_url=base_url, api_key=api_key)
 
     print(f"\n{'='*60}")
     print(f"Starting distillation pipeline for: {name}")
     print(f"Files: {file_paths}")
-    print(f"LLM: {LLM_MODEL} @ {OPENAI_BASE_URL}")
+    print(f"LLM: {model} @ {base_url}")
     print(f"{'='*60}")
 
     # Collect all text
@@ -192,15 +192,15 @@ def distill_pipeline(file_paths: list[str], name: str) -> str:
 
     # Node 1: Extract features
     print("▶ Node 1: Feature Extraction")
-    features = node1_extract(all_text, name, client)
+    features = node1_extract(all_text, name, client, model)
 
     # Node 2: Generate draft
     print("\n▶ Node 2: Draft Generation")
-    draft = node2_draft(features, name, client)
+    draft = node2_draft(features, name, client, model)
 
     # Node 3: Self-reflection
     print("\n▶ Node 3: Self-Reflection & Correction")
-    final = node3_reflect(draft, all_text, name, client)
+    final = node3_reflect(draft, all_text, name, client, model)
 
     print(f"\n{'='*60}")
     print(f"Distillation complete. Final SKILL.md: {len(final)} chars")
